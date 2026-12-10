@@ -2,12 +2,12 @@
 
 **Estado:** decisiones generales aprobadas por el responsable del producto.  
 **Fecha:** 2026-12-10  
-**Versión del documento:** 1.0  
+**Versión del documento:** 1.1  
 **Ubicación prevista:** `docs/architecture/architecture-decisions.md`
 
 ## 1. Propósito y alcance
 
-Este documento consolida las siete decisiones arquitectónicas (DA) aprobadas para OSE Adventure. Es una entrada normativa para el agente Architect y para los agentes de implementación. No sustituye los requisitos funcionales, las decisiones funcionales DF-001 a DF-012 ni los ADR individuales que se redactarán posteriormente. La aprobación de una arquitectura no implica que esté implementada ni que se hayan aprobado todos sus detalles técnicos.
+Este documento consolida las siete decisiones arquitectónicas (DA) aprobadas para OSE Adventure. Es una entrada normativa para el agente Architect y para los agentes de implementación. No sustituye los requisitos funcionales, las decisiones funcionales DF-001 a DF-012 ni los ADR individuales disponibles en docs/architecture/adr/. La aprobación de una arquitectura no implica que esté implementada ni que se hayan aprobado todos sus detalles técnicos.
 
 El MVP es una aplicación web de aventuras individuales para un jugador que controla un personaje, basada en OSE Classic. Se priorizan la simplicidad operativa, la extensibilidad controlada, la seguridad, la recuperación de partidas y la separación entre reglas, narrativa e infraestructura. Las campañas persistentes, el editor comunitario y las variantes avanzadas quedan fuera del MVP.
 
