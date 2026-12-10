@@ -27,7 +27,7 @@ libs/game-content/
     <profile-id>/<version>.json
 ```
 
-La estructura exacta y el almacenamiento/servicio de assets requieren decisión. No incluir contenido con derechos inciertos ni secretos de usuario en Git. Las aventuras oficiales se revisan mediante PR; un proceso controlado valida y publica una nueva versión en `adventures` y `adventure_versions`.
+La estructura exacta y el almacenamiento/servicio de assets requieren decisión. No incluir contenido con derechos inciertos ni secretos de usuario en Git. Las aventuras oficiales se revisan mediante PR. El importador coordinado por la capa de aplicación de `apps/api` lee las definiciones de `game-content`, valida con `adventure-engine` y publica una nueva versión en `adventures` y `adventure_versions`. `game-content` se mantiene centrado en datos y no depende directamente del motor; no hay ciclo entre contenido y validación.
 
 ## Modelo declarativo conceptual
 
@@ -86,7 +86,7 @@ Flujo propuesto:
 1. Autor actualiza JSON en Git y fuentes/licencia.
 2. Revisión humana comprueba narrativa, reglas referenciadas y derechos.
 3. Validación automática de esquema, grafo y extensiones.
-4. Herramienta/servicio de publicación autenticado importa el paquete completo en Mongo de destino.
+4. El importador de la capa de aplicación de `apps/api` usa `game-content` como fuente y `adventure-engine` para validar; después importa el paquete completo en Mongo de destino.
 5. Importación idempotente crea la versión si no existe; no sobrescribe una versión publicada con contenido distinto.
 6. Catálogo expone solo aventuras habilitadas.
 7. Inicio de sesión fija IDs y versiones; una corrección publica nueva versión.

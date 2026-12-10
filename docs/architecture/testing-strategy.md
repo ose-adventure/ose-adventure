@@ -56,22 +56,32 @@ Pruebas unitarias cubren condiciones true/false, acciones disponibles/no disponi
 
 Ejecutar sobre MongoDB con transacciones habilitadas. Casos mínimos:
 
-1. Dos acciones distintas con la misma revisión: solo una confirma; la otra recibe conflicto sin pisar estado.
-2. Mismo `actionId` y mismo payload en secuencia: segundo resultado es replay; revisión, eventos, tiradas y recompensas no aumentan.
-3. Mismo `actionId` con distinto payload: conflicto, sin mutación.
-4. Dos peticiones simultáneas con el mismo identificador: queda una sola acción aceptada y ambas obtienen el resultado canónico o una respuesta reintentable explícita.
-5. Forzar fallo entre escritura de sesión y de eventos: transacción revierte todo.
-6. Simular pérdida de respuesta posterior al commit: reenvío del mismo ID recupera el recibo sin volver a tirar.
-7. Reintento de callback transaccional no genera nuevos resultados aleatorios dentro de la misma invocación.
-8. Recuperación tras cerrar/abrir carga exactamente la última revisión confirmada.
+1. Ejecución exitosa: sesión, eventos y recibo se confirman juntos y quedan asociados a la revisión original.
+2. Duplicado secuencial con mismo `actionId` y payload: recupera el resultado original; no aumenta revisión, eventos, tiradas, recompensas, daño ni cambios de estado.
+3. Mismo `actionId` con payload/fingerprint distinto: conflicto y ninguna mutación.
+4. Duplicados concurrentes con el mismo identificador: una sola ejecución resuelve y confirma; no se generan tiradas duplicadas y las demás peticiones esperan/recuperan el resultado o reciben un error reintentable explícito.
+5. Dos acciones nuevas distintas con la misma revisión: solo una confirma; la otra recibe conflicto sin pisar estado.
+6. Fallo entre escritura de sesión, eventos y recibo: la transacción revierte todo; no queda resultado parcialmente aceptado.
+7. Pérdida de respuesta posterior al commit: reenvío del mismo ID recupera el recibo sin volver a tirar dados ni aplicar efectos.
+8. Resultado de commit incierto: reintentar commit según el driver y consultar la fuente autoritativa; el comportamiento no duplica ejecución y conserva el mismo ID hasta resolver.
+9. Replay cuya revisión original es menor que la sesión vigente: devuelve la respuesta original después de autorización, sin tratarlo como un conflicto de revisión de una acción nueva.
+10. Recuperación de recibo no autorizado: usuario distinto/no autorizado no recibe resultado, existencia ni contenido asociado al recibo.
+11. Respuestas retrasadas o fuera de orden: el frontend nunca reduce la revisión visible ni añade eventos antiguos al diario; descarta la respuesta antigua y obtiene el estado visible vigente por GET cuando sea necesario.
+12. Prevención observable de efectos dobles: comprobar que retries/duplicados no vuelven a causar daño, conceder recompensas ni aplicar otras mutaciones.
+13. Reintento de callback transaccional conserva el resultado aleatorio de la misma invocación.
+14. Recuperación tras cerrar/abrir carga exactamente la última revisión confirmada.
+15. Paginación por cursor: empates en `createdAt` no omiten/duplican registros gracias al tie-breaker; cambios en `updatedAt` no desplazan resultados entre páginas.
 
-Estas pruebas son críticas para RF-SES-02 y RF-SES-03 y RT-06.
+La reserva exclusiva usada para evitar que duplicados concurrentes resuelvan dados más de una vez es una propuesta de implementación; las pruebas verifican el comportamiento, no una estrategia interna concreta. Estas pruebas son críticas para RF-SES-02 y RF-SES-03 y RT-06.
 
 ## Pruebas de autenticación y seguridad
 
 - Token ausente, malformado, expirado, audiencia/emisor incorrecto.
-- Alta idempotente de perfil y carrera de primer acceso.
+- Rechazo de tokens con firma, issuer, audience o expiración inválidos.
+- Identidad externa única por issuer-subject, alta idempotente de perfil y carrera de primer acceso.
+- No vinculación automática de usuarios con el mismo email y separación del `UserId` interno.
 - Usuario A no consulta ni muta recursos de B, incluidos eventos.
+- Usuario A no recupera un recibo de una sesión de B; la autorización ocurre antes de exponer resultado o existencia.
 - Cliente no puede elegir resultado de dado, daño, propietario o secreto.
 - Respuestas/errores no exponen escenas no descubiertas.
 - Comando inválido, acción no disponible, payload excesivo, extensión desconocida y contenido con código ejecutable son rechazados.

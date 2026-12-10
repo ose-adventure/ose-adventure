@@ -6,17 +6,33 @@
 
 Las dependencias deben apuntar hacia contratos y dominio estables. Las aplicaciones y adaptadores son detalles exteriores. No se permiten ciclos.
 
-| Consumidor \ dependencia | `contracts/api` | `game-domain` | `game-engine` | `adventure-engine` | `game-content` | Firebase/Mongo |
-|---|---:|---:|---:|---:|---:|---:|
-| `apps/web` | Sí | No | No | No | No | No |
-| `apps/api` | Sí | Sí | Sí | Sí | Sí | Sí, solo adaptadores |
-| `game-domain` | No | — | No | No | No | No |
-| `game-engine` | No | Sí | — | No | No | No |
-| `adventure-engine` | No | Sí | No | — | No | No |
-| `game-content` | No | Evitar; solo tipos de contenido mínimos si es imprescindible | No | Puede validar/compilar contra contrato público de contenido | — | No |
-| `contracts/api` | — | No | No | No | No | No |
+### Dependencias entre proyectos
 
-La tabla expresa límites, no exige importar una biblioteca cuando un contrato simple basta. Si `game-content` depende directamente del motor para validar, hacerlo en la herramienta/importador de servidor, no desde los archivos JSON ni mediante ciclos de código.
+| Consumidor | Dependencias internas permitidas |
+|---|---|
+| `apps/web` | `contracts/api` |
+| `apps/api` | `contracts/api`, `game-domain`, `game-engine`, `adventure-engine`, `game-content` |
+| `game-domain` | Ninguna |
+| `game-engine` | `game-domain` |
+| `adventure-engine` | `game-domain` |
+| `game-content` | Ninguna dependencia de runtime; solo tipos mínimos de `game-domain` si son imprescindibles |
+| `contracts/api` | Ninguna |
+
+El importador de `apps/api` puede usar tanto `game-content` como `adventure-engine`; no se permite la dependencia inversa desde `game-content`.
+
+### SDKs externos y persistencia
+
+| Proyecto | Firebase Client SDK | Firebase Admin SDK | MongoDB y bibliotecas de persistencia |
+|---|---|---|---|
+| `apps/web` | Permitido para autenticación | Prohibido | Prohibido |
+| `apps/api` | Prohibido | Permitido solo mediante adaptadores de infraestructura | Permitido solo mediante adaptadores de infraestructura |
+| `game-domain` | Prohibido | Prohibido | Prohibido |
+| `game-engine` | Prohibido | Prohibido | Prohibido |
+| `adventure-engine` | Prohibido | Prohibido | Prohibido |
+| `game-content` | Prohibido | Prohibido | Prohibido |
+| `contracts/api` | Prohibido | Prohibido | Prohibido |
+
+Google es un proveedor de Firebase Authentication; el cliente envía al backend el Firebase ID token, no un token de Google. `game-content` contiene definiciones y datos oficiales y no depende directamente de `adventure-engine`. El importador coordinado por `apps/api` puede depender de ambos para validar y publicar contenido sin crear un ciclo.
 
 ## Etiquetas Nx propuestas
 
@@ -32,30 +48,30 @@ Las etiquetas no son configuraciones vigentes. Deben ser mutuamente comprensible
 
 Propuesta para futuras reglas `@nx/enforce-module-boundaries` y ESLint:
 
-1. `scope:web` solo puede consumir contratos públicos.
+1. `scope:web` puede consumir contratos públicos y Firebase Client SDK para autenticación; tiene prohibidos Firebase Admin SDK, MongoDB y bibliotecas de persistencia.
 2. `type:domain`, `type:engine` y `type:contract` no pueden depender de infraestructura ni frameworks.
 3. `scope:game` no importa `scope:web`, `scope:api` ni persistencia.
-4. `scope:content` no importa aplicaciones; solo declara datos validados.
-5. `scope:api` puede coordinar dominio, motores, contratos y contenido y conectar adaptadores de infraestructura.
+4. `scope:content` solo declara datos oficiales; no importa `adventure-engine` ni aplicaciones.
+5. `scope:api` puede coordinar dominio, motores, contratos y contenido; solo proyectos/rutas de adaptadores dentro de `apps/api` pueden importar Firebase Admin SDK o MongoDB/Mongoose.
 6. Importaciones entre proyectos usan entradas públicas, nunca rutas internas.
 7. Denegar ciclos y dependencias de retorno desde infraestructura a dominio.
 8. Los imports de secretos o datos internos desde frontend deben rechazarse estructuralmente, no únicamente mediante revisión de UI.
 
-Las reglas y nombres concretos se aprueban al inicializar Nx; no se han generado archivos de configuración en esta tarea.
+Estas restricciones Nx/ESLint son propuestas coherentes con la matriz. Para hacer cumplir el límite de `apps/api`, las etiquetas o reglas futuras deberán distinguir los adaptadores de infraestructura del resto de la aplicación; no bastará con permitir indiscriminadamente los SDKs a todo el proyecto. Las reglas y nombres concretos se aprueban al inicializar Nx; no se han generado archivos de configuración en esta tarea.
 
 ## Separación de capas
 
-- **Presentación:** Angular representa contratos de respuesta y envía comandos.
-- **Aplicación:** NestJS autentica, autoriza, valida, carga agregados, coordina motores y persiste resultados.
+- **Presentación:** Angular representa contratos de respuesta, usa Firebase Client SDK para autenticación y envía comandos.
+- **Aplicación:** NestJS autentica Firebase ID tokens, autoriza, valida, carga agregados y coordina motores. El importador de contenido en esta capa puede depender de `game-content` y `adventure-engine`.
 - **Dominio:** entidades e invariantes no conocen el transporte o la base de datos.
 - **Motores:** reciben entradas validadas y contexto explícito; devuelven resultados, no hacen I/O.
-- **Infraestructura:** Firebase Admin, MongoDB/Mongoose y clientes externos se implementan como adaptadores inyectados en el borde del backend.
+- **Infraestructura:** Firebase Admin SDK y MongoDB/Mongoose se implementan como adaptadores inyectados en el borde de `apps/api`; el SDK cliente Firebase permanece en `apps/web`.
 
 Aunque NestJS usa inyección de dependencias, no debe convertirse el dominio en una colección de servicios dependientes de Nest.
 
 ## Independencia de motores
 
-`game-engine` y `adventure-engine` no deben importar Angular, NestJS, Firebase Admin, Mongoose, SDK MongoDB, HTTP clients, APIs de navegador o procesos. El tiempo y el azar se reciben por interfaces simples. El motor de aventuras no invoca código arbitrario almacenado en JSON; resuelve identificadores contra un registro estático y confiable.
+`game-engine` y `adventure-engine` no deben importar Angular, NestJS, Firebase Client/Admin SDK, Mongoose, SDK MongoDB, HTTP clients, APIs de navegador o procesos. `game-content` contiene datos y definiciones, y no importa `adventure-engine`; el importador en `apps/api` usa los datos y las capacidades de validación. El tiempo y el azar se reciben por interfaces simples. El motor de aventuras no invoca código arbitrario almacenado en JSON; resuelve identificadores contra un registro estático y confiable.
 
 ## Contratos públicos y acceso a información
 
@@ -70,6 +86,9 @@ apps/web -> contracts/api
 apps/api -> game-domain
 apps/api -> game-engine
 apps/api -> adventure-engine
+apps/api/content-importer -> game-content
+apps/api/content-importer -> adventure-engine (validación)
+apps/api/infrastructure -> Firebase Admin adapter
 apps/api/infrastructure -> MongoDB adapter
 game-engine -> game-domain
 adventure-engine -> game-domain
@@ -82,9 +101,13 @@ game-engine -> @nestjs/common
 game-engine -> mongoose
 adventure-engine -> Angular
 apps/web -> game-engine (resolución autoritativa en cliente)
-apps/web -> game-content (posible exposición de secretos)
+apps/web -> game-content (importación directa de contenido no publicado)
 game-domain -> apps/api
 contracts/api -> Mongoose document
+game-content -> adventure-engine
+game-domain -> Firebase/MongoDB
+apps/web -> Firebase Admin/MongoDB
+apps/api/application -> Firebase Admin/MongoDB (el acceso se limita a adaptadores)
 game-content -> ejecutar eval/JavaScript proporcionado por la aventura
 ```
 

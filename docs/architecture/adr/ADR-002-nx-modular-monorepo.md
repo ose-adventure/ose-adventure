@@ -8,7 +8,7 @@
 
 El producto requiere frontend Angular, backend NestJS y bibliotecas TypeScript de dominio/motores. La arquitectura aprobada establece Nx modular y un monolito modular de backend, sin microservicios. En el repositorio no se encontró aún configuración Nx.
 
-El ADR existente [ADR-001-use-nestjs.md](../../../.github/docs/decisions/ADR-001-use-nestjs.md) acepta NestJS para backend, pero no formaliza la decisión de monorepo Nx ni sus límites. Se conserva sin cambios.
+El ADR existente [ADR-001-use-nestjs.md](ADR-001-use-nestjs.md) acepta NestJS para backend, pero no formaliza la decisión de monorepo Nx ni sus límites. Está consolidado en el directorio canónico `docs/architecture/adr/` y se conserva sin cambios.
 
 ## Decisión
 
@@ -45,7 +45,10 @@ Permite compartir TypeScript manteniendo fronteras explícitas, facilitar prueba
 
 ## Restricciones
 
-- Dominio y motores no dependen de Angular, NestJS, Firebase o MongoDB.
+- Dominio y motores no dependen de Angular, NestJS, Firebase Client/Admin SDK o MongoDB.
+- `apps/web` puede usar Firebase Client SDK para autenticación, pero no Firebase Admin SDK ni MongoDB.
+- Firebase Admin SDK y MongoDB/Mongoose se usan solo desde adaptadores de infraestructura de `apps/api`.
+- `game-content` contiene definiciones/datos y no depende directamente de `adventure-engine`; el importador en `apps/api` puede usar ambos.
 - La UI consume contratos públicos y no contenido secreto ni modelos internos.
 - No crear una biblioteca por cada concepto antes de una necesidad comprobada.
 - No permitir ciclos; no introducir una biblioteca `shared` sin responsabilidad concreta.
@@ -67,4 +70,4 @@ Etiquetas, reglas ESLint exactas, layout definitivo de adaptadores, versiones Nx
 - **RF:** RF-USR-01 a RF-CNT-02 quedan soportados por los componentes descritos; esta DA no añade funcionalidad.
 - **DF:** DF-001 a DF-012 como límites de producto; especialmente DF-002 y DF-007 por motores independientes.
 - **DA:** DA-001.
-- **ADR relacionado:** ADR-001 acepta NestJS; no se modifica ni se renumera.
+- **ADR relacionado:** ADR-001 acepta NestJS; se conserva su identificador, nombre, contenido y estado en la ubicación canónica.

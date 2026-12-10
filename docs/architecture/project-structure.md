@@ -18,7 +18,8 @@ ose-adventure/
 │   │       │   ├── characters/
 │   │       │   ├── adventures/
 │   │       │   ├── sessions/
-│   │       │   └── events/
+│   │       │   ├── events/
+│   │       │   └── content-import/
 │   │       ├── infrastructure/
 │   │       │   ├── firebase/
 │   │       │   └── persistence/mongo/
@@ -45,20 +46,20 @@ ose-adventure/
 └── .github/
 ```
 
-Los adaptadores MongoDB y Firebase pertenecen a la infraestructura de `apps/api`, no a las bibliotecas puras. `apps/web-e2e` puede añadirse como aplicación de pruebas según la configuración Nx elegida; no es una aplicación de producción.
+Los adaptadores Firebase Admin y MongoDB pertenecen a la infraestructura de `apps/api`, no a las bibliotecas puras. Firebase Client SDK pertenece a `apps/web` para autenticación. `content-import` coordina la lectura de `game-content` y la validación con `adventure-engine`; el paquete de contenido no importa el motor. `apps/web-e2e` puede añadirse como aplicación de pruebas según la configuración Nx elegida; no es una aplicación de producción.
 
 ## Responsabilidades y organización interna
 
 | Proyecto | Contenido recomendado | No debe contener |
 |---|---|---|
-| `apps/web` | Rutas y vistas Angular, formularios, estado de presentación, cliente API tipado, accesibilidad | Resolución autoritativa de reglas, documentos MongoDB, contenido secreto |
-| `apps/api` | Módulos NestJS por recurso/funcionalidad, controladores delgados, DTO, casos de uso, guards, repositorios y adaptadores | Reglas OSE implementadas dentro de controladores o esquemas |
+| `apps/web` | Rutas y vistas Angular, formularios, estado de presentación, cliente API tipado, accesibilidad y Firebase Client SDK para autenticación | Firebase Admin SDK, MongoDB, persistencia, resolución autoritativa de reglas, contenido secreto |
+| `apps/api` | Módulos NestJS por recurso/funcionalidad, controladores delgados, DTO, casos de uso, guards, importador y adaptadores Firebase Admin/MongoDB | Reglas OSE implementadas dentro de controladores o esquemas; uso directo de SDKs de infraestructura fuera de adaptadores |
 | `apps/web-e2e` | Recorridos de usuario y fixtures de aceptación | Lógica de dominio reutilizable |
 | `libs/contracts/api` | Tipos públicos de solicitudes y respuestas, discriminadores de comandos | Entidades internas, documentos Mongoose, credenciales |
 | `libs/game-domain` | Entidades, value objects, invariantes y cambios de estado independientes | Frameworks, HTTP, Firebase, MongoDB |
 | `libs/game-engine` | Estrategias y perfiles de reglas versionados, `DiceRoller` inyectable | NestJS, Angular, persistencia, lectura de contenido externo no validado |
 | `libs/adventure-engine` | Esquemas, validación y evaluación declarativa y registro tipado de extensiones | Ejecución de código arbitrario o acceso a la infraestructura |
-| `libs/game-content` | JSON oficial versionado, perfiles admitidos y metadatos de fuentes/licencias | Estado mutable de partidas o secretos de usuarios |
+| `libs/game-content` | Definiciones y datos JSON oficiales versionados, perfiles admitidos y metadatos de fuentes/licencias | Dependencia de `adventure-engine`, validación/publicación coordinadora, estado mutable de partidas o secretos de usuarios |
 
 Los módulos dentro de `apps/api` y `apps/web` comienzan como directorios funcionales. No se recomienda convertir cada entidad o caso de uso en una biblioteca Nx independiente.
 

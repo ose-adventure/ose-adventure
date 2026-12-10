@@ -14,10 +14,14 @@ Se acepta persistencia MongoDB híbrida:
 
 - `game_sessions` mantiene snapshot actual acotado y revisión.
 - `game_events` conserva historial separado y paginado.
-- `users`, `characters`, `adventures` y `adventure_versions` tienen responsabilidades independientes.
-- El cambio de estado y el registro de acontecimientos se confirman en una transacción.
+- `users`, `characters`, `action_receipts`, `adventures` y `adventure_versions` tienen responsabilidades independientes.
+- `action_receipts` es una colección dedicada, aprobada como refinamiento de DA-003 para idempotencia y recuperación de resultados; no constituye una nueva DA.
+- Estado de sesión, eventos generados y recibo de una acción aceptada se confirman atómicamente en una misma transacción.
 - La concurrencia usa revisión esperada; la sesión se actualiza condicionalmente.
-- La operación aceptada debe ser idempotente y recuperar un resultado confirmado tras pérdida de respuesta.
+- Cada acción aceptada tiene un `actionId` único dentro de la sesión. El mismo ID y payload recupera el resultado original; payload distinto se rechaza.
+- Una acción duplicada aceptada no vuelve a resolver reglas, generar tiradas, causar daño, conceder recompensas ni modificar estado. La autorización precede a la lectura/devolución del recibo.
+- Un replay válido se busca antes de rechazar una revisión esperada antigua; se recupera el resultado original aunque la sesión ya avance.
+- Los duplicados concurrentes producen como máximo una ejecución aceptada y una respuesta perdida no impide recuperar un resultado confirmado.
 
 MongoDB se despliega en topología compatible con transacciones en entornos que ejecuten estos flujos.
 
@@ -27,7 +31,7 @@ DA-003 etiqueta una alternativa «C» sin explicar su contenido. No se atribuye 
 
 ## Justificación
 
-El snapshot facilita reanudación, el historial separado limita crecimiento del documento y la transacción garantiza consistencia entre resultado actual y acontecimientos.
+El snapshot facilita reanudación, el historial separado limita crecimiento del documento, y el recibo dedicado permite recuperar idempotentemente una respuesta con control de acceso. La transacción garantiza consistencia entre estado actual, acontecimientos y resultado recuperable.
 
 ## Consecuencias positivas
 
@@ -42,29 +46,34 @@ El snapshot facilita reanudación, el historial separado limita crecimiento del 
 - Conflictos, reintentos y respuesta perdida requieren tratamiento deliberado.
 - Los documentos embebidos permanecen sujetos a límites de BSON.
 - La idempotencia requiere un registro persistente con retención suficiente.
+- La coordinación de duplicados en curso y la resolución de un resultado de commit incierto requieren un protocolo técnico explícito.
 
 ## Restricciones
 
 - Confirmar éxito solo después de commit.
 - No aceptar `ownerId` del cliente como autorización.
-- Repetir `actionId` confirmado con mismo fingerprint devuelve el recibo sin ejecutar reglas.
+- Verificar autorización y propiedad de sesión antes de consultar/devolver un recibo.
+- Repetir `actionId` confirmado con mismo fingerprint devuelve el resultado original sin ejecutar reglas, independientemente de que su revisión original sea anterior a la vigente.
 - Reutilizar ID con payload distinto se rechaza.
-- Revisión obsoleta no sobreescribe estado.
+- Revisión obsoleta de una acción nueva no sobreescribe estado; no confundir ese conflicto con replay de acción ya aceptada.
+- Persistir estado, eventos y recibo de la acción aceptada en una sola transacción.
 - El azar de una invocación se conserva durante reintentos internos de transacción.
+- No aplicar TTL automático a `action_receipts` durante el MVP.
 - No implementar Event Sourcing completo por esta decisión.
 
 ## Riesgos
 
-- Un recibo eliminado demasiado pronto puede permitir repetición tardía.
+- Una retención insuficiente de recibos puede permitir repetición tardía; no hay expiración TTL automática aprobada para el MVP.
 - Reintentos de callback pueden generar resultados de azar distintos si se calcula dentro de cada ejecución.
 - Falla de transacción y pérdida de respuesta pueden confundirse con fallo de acción.
 - Consultas sin filtro de propietario generan IDOR.
+- Duplicados simultáneos podrían resolver reglas antes de competir por el índice; hace falta coordinar la evaluación antes de generar azar.
 
-Mitigación recomendada: índice único persistente por sesión y `actionId`, fingerprint, respuesta reproducible y pruebas de concurrencia/recuperación. La opción de colección `action_receipts` frente a un envelope en `game_events` sigue pendiente.
+Mitigación propuesta: índice único por sesión y `actionId`, fingerprint, resultado visible recuperable, autorización previa y coordinación de duplicados. Probar concurrencia, transacciones y recuperación de outcomes inciertos.
 
 ## Decisiones de detalle pendientes
 
-Esquemas, índices exactos, ubicación del recibo, retención, política de reintentos, límites, backups, topología y despliegue. La idempotencia debe probarse con las garantías de persistencia reales.
+El esquema del recibo, índice físico exacto, codificación del fingerprint/resultado, coordinación o lease de duplicados, tratamiento de retries y commit incierto, retención, límites, backups, topología y despliegue son propuestas de implementación pendientes. No configurar TTL automático durante el MVP; una política futura debe aprobarse y preservar la recuperabilidad de acciones aceptadas.
 
 ## Trazabilidad
 

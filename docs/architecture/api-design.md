@@ -30,7 +30,9 @@ Los métodos de actualización de personaje, catálogo exacto de acciones y sele
 
 ## Autenticación y autorización
 
-Las rutas de recursos privados requieren `Authorization: Bearer <Firebase ID token>`. Un guard NestJS valida el token mediante el adaptador de Firebase Admin y resuelve `UserId` interno. El cliente no aporta autoridad mediante `ownerId`; IDs de recursos son selectores, no prueba de acceso.
+Las rutas de recursos privados requieren `Authorization: Bearer <Firebase ID token>`. Angular obtiene el token con Firebase Client SDK; un guard NestJS valida ese Firebase ID token mediante Firebase Admin SDK a través de un adaptador de infraestructura y resuelve el `UserId` interno. Google es un proveedor de Firebase Authentication, no el emisor del token que consume la API. El cliente no aporta autoridad mediante `ownerId`; IDs de recursos son selectores, no prueba de acceso.
+
+El backend valida firma, issuer, audience y expiración. Identifica la identidad externa mediante el par verificado `issuer` y `subject`, nunca por email. No enlaza automáticamente cuentas por coincidencia de email; el `UserId` interno es independiente de Firebase y Google, el alta de usuario es idempotente y los roles/permisos de aplicación son controlados por backend.
 
 El backend debe autenticar y verificar propiedad para cada GET, comando y página de eventos. Un recurso inexistente o ajeno puede recibir una respuesta uniforme según política para reducir enumeración; la política exacta requiere aprobación. No incluir contenido secreto en errores.
 
@@ -74,7 +76,7 @@ Content-Type: application/json
 }
 ```
 
-`actionType` y su esquema de `parameters` se validan en tiempo de ejecución contra una unión discriminada permitida. `actionId` debe mantenerse idéntico en el reintento de la misma intención. Reutilizar el ID con otro fingerprint produce conflicto. `expectedRevision` impide sobrescribir estado concurrente.
+`actionType` y su esquema de `parameters` se validan en tiempo de ejecución contra una unión discriminada permitida. `actionId` es único dentro de la sesión y debe mantenerse idéntico en el reintento de la misma intención. Reutilizar el ID con otro fingerprint produce conflicto. `expectedRevision` impide sobrescribir estado concurrente para acciones nuevas.
 
 Ejemplo orientativo de respuesta:
 
@@ -97,18 +99,29 @@ Ejemplo orientativo de respuesta:
 }
 ```
 
-Este JSON no fija nombres definitivos. `replayed` es una opción de contrato para indicar que se devuelve un resultado confirmado anteriormente. Ni eventos ni acciones visibles deben incluir secretos, reglas internas o identificadores no autorizados.
+Este JSON no fija nombres definitivos. `revision` representa la revisión resultante asociada a esta acción, no necesariamente la revisión actual de la sesión. En un replay es la revisión original en que se confirmó la acción. `replayed` es una opción de contrato para indicar que se devuelve un resultado confirmado anteriormente. Esta representación es una propuesta técnica, no un contrato aprobado. Ni eventos ni acciones visibles deben incluir secretos, reglas internas o identificadores no autorizados.
 
 ## Control de concurrencia e idempotencia
 
-- Respuesta exitosa se produce después de la transacción que confirma estado y evento/recibo.
-- Un `actionId` previamente confirmado con el mismo payload devuelve el resultado original y no vuelve a resolver dados, efectos ni recompensas.
+- Respuesta exitosa se produce después de la transacción que confirma atómicamente estado, eventos y recibo en `action_receipts`. La colección es un refinamiento aprobado de DA-003.
+- Primero se autentica al usuario y se comprueba la propiedad de la sesión; solo entonces se consulta el recibo.
+- Un `actionId` previamente confirmado con el mismo fingerprint devuelve el resultado original y su revisión resultante sin volver a resolver, tirar dados, aplicar daño ni otorgar recompensas. El replay válido se busca antes de rechazar `expectedRevision` por obsoleta; por eso un resultado confirmado continúa recuperable aunque la sesión ya esté en una revisión posterior.
 - Si el mismo ID llega con contenido distinto, se rechaza como conflicto.
-- Revisión obsoleta se rechaza sin mutación; cliente vuelve a consultar la sesión.
+- Una acción nueva con revisión obsoleta se rechaza sin mutación; cliente vuelve a consultar la sesión. Esto es distinto del replay de una acción previamente aceptada.
 - Un timeout/caída después de commit no permite deducir que la acción falló. El cliente debe repetir mismo ID.
-- La respuesta idempotente debe conservar suficiente resultado visible para repetirlo o reconstruirlo sin recalcular el juego.
+- La respuesta idempotente conserva suficiente resultado visible original para recuperarlo sin recalcular el juego y sin exponer información interna o secreta.
+- Duplicados concurrentes deben coordinarse para que una sola ejecución resuelva la acción. El índice único propuesto `{ sessionId, actionId }` sirve como última defensa; reservar una clave antes de resolver es una posible implementación y sigue pendiente de revisión.
 
-La ubicación y retención del recibo son detalles pendientes, documentados como propuesta en [data-model.md](data-model.md).
+### Respuestas retrasadas y recuperación del estado vigente
+
+El resultado de replay describe el estado visible de la revisión original de la acción; no sustituye al estado más nuevo de la sesión. El frontend debe mantener la revisión visible más alta y:
+
+1. comparar cada respuesta de acción con la revisión visible actual;
+2. descartar cualquier respuesta de menor revisión para actualizar el estado visible o añadir eventos al diario, aunque se procese como confirmación de la acción original;
+3. cuando la respuesta recuperada sea antigua, o llegue fuera de orden después de otra respuesta más nueva, consultar `GET /api/v1/sessions/{sessionId}` y aplicar únicamente una proyección cuya revisión no sea menor que la ya visible;
+4. ante conflicto de revisión de una acción nueva, obtener el estado autoritativo y actualizar opciones antes de pedir una nueva acción.
+
+La comparación de revisiones monotónicas y el GET de recuperación son requisitos de comportamiento. La inclusión de `replayed`, la forma del resultado y el protocolo exacto de sincronización son propuestas técnicas aún no aprobadas. El cliente no genera un nuevo `actionId` para intentar recuperar un resultado perdido. El esquema y retención de recibos se detallan en [data-model.md](data-model.md); no se propone TTL automático durante el MVP.
 
 ## Estado visible y acciones disponibles
 
@@ -152,7 +165,7 @@ Ejemplo de error propuesto:
 
 ## Paginación
 
-Personajes, sesiones y eventos deben paginarse cuando el conjunto crezca. Propuesta: cursor opaco y orden estable `(createdAt, _id)` para listas, `(sequence)` para diario; no confiar en un `limit` ilimitado del cliente. El tamaño máximo, formato del cursor y orden final quedan pendientes. Respuestas de eventos filtran por autorización y visibilidad.
+Personajes, sesiones y eventos deben paginarse cuando el conjunto crezca. Propuesta: cursores opacos; personajes y sesiones ordenados por `(createdAt DESC, _id DESC)` y diario por `sequence ASC`, único dentro de una sesión. `createdAt` es preferible a `updatedAt`, porque el campo mutable puede mover documentos entre páginas y causar omisiones o duplicados. Si la lista de sesiones filtra por `status`, ese filtro debe formar parte de la consulta e índice correspondiente. El catálogo puede ordenar por `(sortOrder ASC, _id ASC)` después de filtrar por estado. Los índices propuestos correspondientes se detallan en [data-model.md](data-model.md). El cursor codifica los valores de orden y el tie-breaker (`_id` cuando corresponda); formatos exactos, tamaños máximos e índices finales siguen siendo propuestas. Las respuestas de eventos filtran por autorización y visibilidad.
 
 ## Evolución y compatibilidad
 

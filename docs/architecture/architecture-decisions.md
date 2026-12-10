@@ -111,19 +111,22 @@ El estado actual de una partida se guarda en un documento `game_sessions`; su hi
 
 | Colección | Responsabilidad |
 |---|---|
-| users | Perfil interno y permisos |
+| users | Identidad interna, preferencias y asociación externa; autorización y permisos bajo control del backend |
 | characters | Colección global de personajes |
 | game_sessions | Estado actual, instancia de personaje, inventario, exploración, combate, reloj y revisión |
 | game_events | Historial de acontecimientos paginado |
+| action_receipts | Idempotencia de acciones y recuperación de sus resultados |
 | adventures | Catálogo de aventuras (DA-006) |
 | adventure_versions | Versiones publicadas inmutables (DA-006) |
 
 ### Garantías
 
 - Autoguardado después de cada acción aceptada.
-- Actualización del estado y registro de eventos dentro de una misma transacción.
+- Estado de sesión, acontecimientos generados y recibo de una acción aceptada se persisten atómicamente en una misma transacción.
 - Control de concurrencia mediante revisión esperada; una acción obsoleta no debe sobrescribir el estado vigente.
-- Idempotencia: repetir una petición ya confirmada no debe repetir sus efectos ni sus tiradas. El diseño deberá resolver también reintentos concurrentes y respuestas perdidas.
+- Cada acción aceptada tiene un identificador único dentro de su sesión. Un reintento con el mismo identificador y payload recupera el resultado original, sin repetir resolución, tiradas, recompensas ni efectos; reutilizarlo con otro payload se rechaza.
+- La autorización y la propiedad de la sesión se verifican antes de devolver un recibo existente. Un replay válido se comprueba antes del conflicto por revisión y sigue siendo recuperable si la revisión original ya es anterior a la vigente.
+- Los duplicados concurrentes no producen más de una ejecución confirmada; un resultado ya aceptado continúa siendo recuperable tras perder la respuesta.
 - Confirmar al cliente únicamente después de confirmar la persistencia.
 - Recuperar la última partida guardada sin reconstruirla desde todo el historial.
 - MongoDB replica set en desarrollo y despliegue compatible con transacciones en producción.
@@ -131,9 +134,11 @@ El estado actual de una partida se guarda en un documento `game_sessions`; su hi
 
 ### Justificación y consecuencias
 
-Permite lecturas rápidas del estado, historial creciente separado y consistencia transaccional. Introduce requisitos de configuración de MongoDB y gestión de conflictos y reintentos. El estado embebido sigue sujeto al límite BSON y deberá mantenerse acotado.
+Permite lecturas rápidas del estado, historial creciente separado, recuperación idempotente y consistencia transaccional. Introduce requisitos de configuración de MongoDB y gestión de conflictos, reintentos y resultados de commit inciertos. El estado embebido sigue sujeto al límite BSON y deberá mantenerse acotado.
 
-**Pendiente:** esquemas, índices, almacenamiento del registro de idempotencia, política de reintentos, retención del diario, copias de seguridad y configuración concreta de despliegue.
+La colección `action_receipts` es un refinamiento aprobado de DA-003, no una nueva decisión arquitectónica independiente. En el MVP no se aplicará expiración TTL automática a los recibos.
+
+**Pendiente:** esquemas e índices exactos, formato del fingerprint y del resultado recuperable, mecanismo de coordinación de duplicados en curso, política de reintentos y resolución de resultados de commit inciertos, retención de recibos y eventos, copias de seguridad y configuración concreta de despliegue. Los detalles de implementación requieren revisión; cualquier retención debe preservar la recuperación segura de acciones aceptadas.
 
 ## 6. DA-004 — Contrato REST y versionado
 

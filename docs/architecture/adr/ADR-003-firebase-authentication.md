@@ -10,7 +10,9 @@ El MVP requiere registro/autenticación y acceso a recursos propios (RF-USR-01, 
 
 ## Decisión
 
-Se acepta delegar autenticación a Firebase Authentication. Angular obtiene un ID token y NestJS verifica el token mediante Firebase Admin SDK. El sistema mantiene un `UserId` interno independiente de Firebase y asocia la identidad verificada por proveedor e identificador externo. La creación del perfil interno en primer acceso es idempotente.
+Se acepta delegar autenticación a Firebase Authentication. Angular usa Firebase Client SDK y obtiene un Firebase ID token; NestJS verifica ese token mediante Firebase Admin SDK. Google es un proveedor de Firebase Authentication, no el emisor del token que consume la API.
+
+El sistema mantiene un `UserId` interno independiente de Firebase y Google. La identidad externa se identifica de forma única mediante el `issuer` y `subject` verificados del Firebase ID token. La creación o resolución del perfil interno en el primer acceso es idempotente.
 
 Firebase no sustituye MongoDB ni NestJS; Firestore queda fuera del diseño inicial.
 
@@ -37,20 +39,21 @@ Reduce la necesidad de implementar y mantener contraseñas y aprovecha la integr
 ## Restricciones
 
 - Google es proveedor principal aprobado, no necesariamente el único.
-- No vincular identidades solo por correo.
-- Verificar firma, emisor, audiencia y expiración del ID token.
-- No confiar en claims o roles editables desde Angular.
+- No enlazar automáticamente cuentas solo porque compartan email; el email no es identificador inmutable.
+- Verificar firma, issuer, audience y expiración del Firebase ID token; no basta con decodificarlo.
+- Usar el `subject` verificado del token Firebase como identificador externo junto con su issuer.
+- Mantener roles y permisos de aplicación bajo control del backend; no confiar en roles editables desde Angular.
 - No guardar credenciales administrativas en el repositorio, logs o bundle web.
-- Perfil interno creado idempotentemente y con identidad externa única.
+- Perfil interno creado idempotentemente y con identidad externa única por issuer-subject.
 
 ## Riesgos
 
-- Vinculación incorrecta de cuentas puede exponer recursos de otro usuario.
+- Vinculación incorrecta de cuentas puede exponer recursos de otro usuario; usar email como clave o enlazar solo por coincidencia es inseguro.
 - Credenciales de servicio filtradas permiten abuso del proyecto Firebase.
 - Límites o plan comercial pueden ser insuficientes para la publicación.
 - Eliminación de cuenta y sus datos puede quedar inconsistente sin política definida.
 
-Mitigaciones propuestas: índice único de identidad externa, mínimo privilegio, separación de proyectos por entorno, credenciales administradas y pruebas de autorización y alta concurrente.
+Mitigaciones propuestas: índice único `{ issuer, subject }`, mínimo privilegio, separación de proyectos por entorno, credenciales administradas y pruebas de autorización, alta concurrente y no vinculación por email.
 
 ## Decisiones de detalle pendientes
 

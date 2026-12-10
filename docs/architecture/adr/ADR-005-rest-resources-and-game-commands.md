@@ -12,7 +12,7 @@ El navegador gestiona recursos de usuario y envía acciones que pueden cambiar e
 
 Se acepta REST bajo `/api/v1` para recursos y un endpoint de comandos por sesión para acciones de juego. El comando usa una unión discriminada con parámetros validados en runtime; incluye un `actionId` para idempotencia y una revisión esperada para concurrencia. El servidor responde con estado visible y acciones autorizadas, nunca con el estado interno completo.
 
-La forma concreta de los DTO y errores es propuesta y no contrato final.
+El replay de un `actionId` previamente aceptado devuelve el resultado original asociado a la revisión en que se ejecutó. La búsqueda de un recibo autorizado precede a la comprobación de revisión para acciones nuevas, por lo que un retry válido puede recuperarse aunque su `expectedRevision` original sea antigua. Un replay no equivale a conflicto de revisión. La forma concreta de los DTO y errores es propuesta y no contrato final.
 
 ## Alternativas consideradas
 
@@ -41,12 +41,15 @@ REST ofrece una frontera clara para los recursos; el endpoint de comando represe
 - Nunca aceptar tiradas, daño, progreso o resultados autoritativos del cliente.
 - DTO de transporte no reutiliza documentos Mongo ni entidades de dominio.
 - El servidor revalida la disponibilidad indicada por la UI.
+- El frontend compara la revisión de cada respuesta con su revisión visible actual; no aplica resultados retrasados de una revisión inferior. Si recibe un replay antiguo, obtiene la última proyección visible mediante GET.
+- Una respuesta de replay conserva la revisión del resultado original; no se presenta como snapshot actual de sesión.
 - Errores no revelan detalles internos ni secretos.
 
 ## Riesgos
 
 - Discriminadores no validados permiten acciones desconocidas.
 - Reintento con nuevo `actionId` puede duplicar efectos; cliente debe reusar el ID.
+- Respuestas idempotentes tardías pueden hacer retroceder la interfaz si el cliente no compara revisiones y no recupera el estado vigente.
 - Respuestas extensas pueden filtrar contenido no visible.
 - Evolución incompatible puede romper versiones de cliente.
 
@@ -54,7 +57,7 @@ Mitigación propuesta: esquema de runtime, contrato versionado, tests de segurid
 
 ## Decisiones de detalle pendientes
 
-Rutas definitivas, catálogo de acciones, DTO, formato de error, política 403/404, paginación, límites y esquema de compatibilidad. JSON ilustrativos de [api-design.md](../api-design.md) no son contratos aprobados.
+Rutas definitivas, catálogo de acciones, DTO (incluidos `revision` y posible `replayed`), formato de error, sincronización exacta del cliente, política 403/404, paginación, límites y esquema de compatibilidad. JSON ilustrativos de [api-design.md](../api-design.md) no son contratos aprobados.
 
 ## Trazabilidad
 
