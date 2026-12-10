@@ -139,3 +139,27 @@ If requirements conflict, acceptance criteria are incomplete, or a rules interpr
 - Keep code identifiers, filenames, API names, and technical documentation in English unless the project explicitly chooses another convention.
 - Explain important trade-offs concisely.
 - Clearly label assumptions and recommendations.
+
+## Product documentation
+
+The following documents define the functional baseline of OSE Adventure:
+
+- `docs/product/product-vision.md`
+- `docs/product/functional-requirements.md`
+- `docs/product/functional-decisions.md`
+- `docs/product/mvp-scope.md`
+- `docs/product/glossary.md`
+- `docs/product/roadmap.md`
+
+All agents must:
+
+- Respect approved functional decisions (DF-XXX).
+- Reference functional requirements (RF-XXX-XX) when applicable.
+- Respect the approved MVP scope.
+- Distinguish approved requirements from proposals.
+- Never implement post-MVP functionality without explicit approval.
+- Never resolve pending product decisions unilaterally.
+- Report conflicts between Jira issues and product documentation.
+- Request clarification when requirements are ambiguous.
+- Use the terminology defined in the product glossary.
+- Keep documentation up to date with any approved changes.
